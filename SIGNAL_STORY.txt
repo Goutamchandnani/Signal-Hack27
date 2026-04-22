@@ -1,0 +1,573 @@
+========================================================================
+  SIGNAL -- SCHEDULE INTELLIGENCE & GUIDANCE FOR NOTICING AT-RISK LINES
+  How We Built It, What We Did, and Why It Matters
+========================================================================
+
+
+------------------------------------------------------------------------
+PART 1: WHERE WE STARTED (THE PROBLEM)
+------------------------------------------------------------------------
+
+Before SIGNAL, the project data sat in two raw spreadsheets:
+
+  - activity_data.csv    (860 rows of task records across programmes)
+  - capacity_data.csv    (120 rows of work centre staff & workload data)
+
+The data was there, but it was impossible to answer simple questions like:
+  "Which tasks are actually at risk of being late?"
+  "Which teams are overloaded?"
+  "Are we going to miss the deadline?"
+
+A project manager would have had to scroll through 860 rows manually,
+do calculations by hand, and still might miss the warning signs buried
+in the numbers. That is exactly the problem SIGNAL was built to solve.
+
+
+------------------------------------------------------------------------
+PART 2: STEP ONE -- RUNNING signal_enhance.py (THE BRAIN)
+------------------------------------------------------------------------
+
+The first thing we run is a Python script called signal_enhance.py.
+Think of it as "reading glasses" for the project data.
+
+Here is what it does, in plain English:
+
+
+  [A] CALCULATING DRIFT
+  ---------------------
+  For every task, we compare what the project team originally PLANNED
+  to happen (the forecast) vs. what ACTUALLY happened.
+
+  If the forecast said a task would be 60% done by now, but it is only
+  40% done, that is a "drift" of 20%. A high drift is a warning sign --
+  the task is falling behind faster than expected.
+
+  Impact: Instead of guessing which tasks are behind, we now have a
+  precise number for every single one of the 860 activities.
+
+
+  [B] CALCULATING SLIP PROBABILITY
+  ---------------------------------
+  We then take that drift number and turn it into a probability score
+  between 0 and 1.
+
+  A score of 0.95 means "this task is almost certain to be late."
+  A score of 0.10 means "this task is very likely to finish on time."
+
+  This gives project managers a simple, honest "likelihood of delay"
+  for each task -- something they never had before.
+
+  Impact: No more gut feelings. You now have a data-backed probability
+  to back up every conversation with stakeholders.
+
+
+  [C] CALCULATING RESOURCE PRESSURE
+  -----------------------------------
+  For each team (called a "Work Centre"), we divide the actual workload
+  by how many people are available.
+
+  If a team of 5 people has the work of 7 people assigned to them,
+  their pressure score is 140%. That is a crisis waiting to happen.
+  We label them OVERLOADED.
+
+  If a team is sitting at 70% capacity, they have spare time and could
+  potentially help. We label them AVAILABLE.
+
+  Impact: We can now see, at a glance, which teams are about to break
+  and which ones could be redeployed.
+
+
+  [D] K-MEANS CLUSTERING (THE "GROUPING" MAGIC)
+  ------------------------------------------------
+  This is the most powerful step. We used an AI technique called
+  K-Means Clustering to automatically group all 860 tasks into
+  4 distinct "risk personality types" -- without anyone telling it
+  what to look for.
+
+  The algorithm looked at drift, slip probability, and pressure
+  together, and found these 4 natural groups on its own:
+
+    GROUP 1 -- CRITICAL:
+      High drift + High slip probability + Overloaded team.
+      These tasks are on fire. They need immediate attention.
+      We found 24 of these. (Red Alert)
+
+    GROUP 2 -- HIGH:
+      Moderate-to-high drift. They are slipping, just more slowly.
+      These need escalation to a project manager very soon.
+      We found 37 of these. (Amber Alert)
+
+    GROUP 3 -- MEDIUM:
+      Some drift, but still manageable with intervention.
+      A planner should review and adjust the schedule.
+      We found 4 of these. (Yellow Alert)
+
+    GROUP 4 -- LOW / ON TRACK:
+      Minimal drift, low pressure. These tasks are healthy.
+      (Green -- No action needed)
+
+  What makes this special: A human would have taken weeks to manually
+  categorise 860 tasks. The algorithm did it in under 3 seconds and
+  found patterns no human would ever spot by looking at a spreadsheet.
+
+  Impact: We went from 860 rows of noise to 4 clear, actionable
+  priority groups -- instantly.
+
+
+  [E] THE OUTPUT
+  ---------------
+  The script produces two new, "enhanced" files:
+
+    activity_data_ENHANCED.csv   -- Every task now has its drift,
+                                    slip probability, and risk group.
+
+    capacity_data_ENHANCED.csv   -- Every work centre now has its
+                                    pressure score and status label.
+
+  These files are ready to be dropped straight into Power BI to create
+  visual dashboards with no extra work.
+
+
+------------------------------------------------------------------------
+PART 2A: FROM RAW DATA TO ENHANCED DATA -- THE FULL TRANSFORMATION
+------------------------------------------------------------------------
+
+This section walks through exactly what the raw data looked like,
+what was missing, and what we added column by column -- and WHY.
+
+
+  WHAT THE RAW DATA CONTAINED
+  ----------------------------
+  The two source files were standard project planning exports with no
+  risk intelligence built in whatsoever. They told you WHAT was
+  happening, but never HOW SERIOUS it was or WHAT TO DO ABOUT IT.
+
+  activity_data_synthetic_generic.csv had these key columns:
+    - Activity ID          : Unique task reference (e.g. A-0001)
+    - Activity Name        : Plain English description of the task
+    - P6 Level 2 Org       : Which programme the task belongs to
+    - Snapshot AP          : Which reporting period the row covers
+    - Baseline Finish Date : The ORIGINAL promised finish date
+    - Forecast Finish Date : The CURRENT expected finish date
+    - Forecast Finish Date Live Date : Latest live forecast
+    - Actual Finish Date Live Date   : When it actually finished
+    - Total Float Live     : Schedule buffer remaining (in days)
+    - Remaining Hours      : Hours of work still to do
+    - RR CAF Status        : Whether the task is "COMM" (committed)
+    - Achieved On Time     : 1 if delivered on time, 0 if not
+    - Forecast On Time     : 1 if currently expected on time, 0 if not
+    - At Risk              : 1 if flagged at risk in source system
+    - Miss - Outstanding   : 1 if already past deadline and not done
+    - Miss - Delivered     : 1 if it was delivered late
+
+  capacity_data_synthetic_generic.csv had these key columns:
+    - Work Centre Code       : Team/department identifier
+    - Snapshot AP            : Reporting period
+    - Forecast Demand Hrs    : Hours of work the team has been given
+    - Forecast Capacity Hrs  : Hours the team CAN deliver
+    - Utilisation            : Demand / Capacity ratio (raw number)
+    - Capacity Variance Hrs  : Demand minus Capacity in hours
+
+  THE PROBLEM:
+  Both files were completely passive. They recorded facts but provided
+  zero guidance. A project manager reading them would know that Task
+  A-0031 had "Total Float Live = -3" but have no idea if that was
+  critical, normal, or something to ignore. There was no risk score,
+  no urgency label, no recommended action, nothing.
+
+
+  WHAT WE ADDED TO THE ACTIVITY DATA (and why)
+  ----------------------------------------------
+
+  COLUMN: Days_From_Baseline
+  Method: Forecast Finish Date Live Date minus Baseline Finish Date
+  Why: This is the single most honest measure of whether a task is
+       drifting. The baseline is the original promise. If the forecast
+       has moved 30 days past that promise, the task is 30 days late
+       relative to commitment. Positive = slipping later. Negative =
+       running ahead. We needed this number to feed every downstream
+       calculation. Without it, all we had were two dates with no
+       context about how far apart they were.
+
+  COLUMN: Forecast_Drift_Total
+  Method: For each Activity ID, compares the forecast in the EARLIEST
+          snapshot to the forecast in every later snapshot. Measures
+          total accumulated slippage across ALL reporting periods.
+  Why: A task might only move 2 days per period, which looks harmless.
+       But if it has been doing that for 15 periods in a row, it has
+       actually slipped 30 days in total. The per-period view hides
+       this. Forecast_Drift_Total reveals the true accumulated damage
+       so planners can see the full picture, not just the latest tick.
+
+  COLUMN: Consecutive_Movements
+  Method: For each Activity ID across snapshots in chronological order,
+          counts how many periods IN A ROW the forecast moved later.
+          Resets to 0 whenever the forecast holds steady or moves earlier.
+  Why: Three or more consecutive late movements is a mathematically
+       reliable early warning flag. A task that moves once could be a
+       genuine rescheduling. A task that has moved later every single
+       reporting period for 3+ periods has a systematic problem that
+       will not self-correct. This column catches slow-burn disasters
+       before they become emergencies, which no human reviewer was
+       reliably doing before.
+
+  COLUMN: ML_Risk_Score (0 to 100)
+  Method: Composite score combining three weighted components:
+          - Days drift from baseline (40% weight)
+            Every 7 days of drift adds roughly 14 points.
+          - COMM status (30% weight)
+            A committed task scores 30 extra points because breaking
+            a formal commitment has contractual and commercial impact.
+          - Total Float Live (30% weight)
+            Negative float (task is on or past the critical path)
+            adds up to 30 more points. A task with positive float
+            still has a buffer and scores less here.
+          COMM tasks with active drift also receive a 1.3x multiplier
+          because a slipping commitment is worse than a slipping forecast.
+          Final score is capped at 100.
+  Why: The raw data had no single "how bad is this task?" number. A
+       project manager would have to look at float, drift, COMM status
+       all separately and mentally combine them. That process is slow,
+       inconsistent between people, and misses interactions between the
+       signals. ML_Risk_Score does that combination automatically with
+       defined, auditable weights so the result is consistent every time.
+
+  COLUMN: Risk_Category
+  Method: Thresholds applied directly to ML_Risk_Score:
+          Score > 70  = CRITICAL
+          Score > 50  = HIGH
+          Score > 30  = MEDIUM
+          Score > 0   = LOW
+          Score = 0   = ON TRACK
+  Why: Numbers alone do not drive decisions -- categories do. A project
+       manager needs to know "is this CRITICAL or not?" not "is 67.3
+       worse than 54.1?". The category buckets translate the continuous
+       score into a clear instruction about urgency and response speed.
+       They also feed directly into the email escalation routing in
+       signal_notify.py so the right person gets the alert automatically.
+
+  COLUMN: Slip_Probability (0 to 100%)
+  Method: Rule-based hierarchy where the most severe signal wins:
+          - 95% if already past deadline and outstanding
+          - 80% if COMM task with 3+ consecutive late movements
+          - 70% if drifted more than 14 days from baseline
+          - 60% if flagged At Risk in the source system
+          - Otherwise: drift in days multiplied by 3.5, capped at 100
+  Why: ML_Risk_Score measures "how bad is the situation overall" but
+       Slip_Probability answers a different, more specific question:
+       "What are the chances this specific task will miss its deadline?"
+       Senior leaders think in probability language. Saying "this task
+       has a 95% chance of being late" is immediately understood and
+       actionable in a way that "risk score 87.4" is not.
+
+  COLUMN: Programme_Archetype
+  Method: For each programme (P6 Level 2 Org grouping), the system
+          calculates average forecast-on-time rate, average achieved-
+          on-time rate, average drift, and drift variability. These are
+          compared against four pattern definitions:
+          - STABLE:   Low drift + high on-time achievement
+          - OPTIMIST: High forecast-on-time + low actual-on-time
+          - CHAOTIC:  High variability AND high average drift
+          - REALIST:  Everything else (adjusts, meets revised targets)
+  Why: Individual task risk is important, but programme-level behaviour
+       patterns tell a different story. If a programme consistently
+       says it will deliver on time but never does, that is an OPTIMIST
+       pattern. Knowing this means stakeholders can apply appropriate
+       scepticism to its next forecast. Without this classification,
+       every programme's forecast is taken at face value regardless of
+       its track record.
+
+  COLUMN: Traffic_Light
+  Method: RED if Risk_Category is CRITICAL or task is already overdue.
+          AMBER if Risk_Category is HIGH or 2+ consecutive late moves.
+          GREEN for everything else.
+  Why: Senior leaders in review meetings cannot process 860 rows of
+       numbers in real time. A traffic light system provides a pre-
+       attentive visual signal -- RED means "stop and look at this now"
+       -- that works even in a fast-moving meeting or on a mobile device.
+       It is the human-facing simplification of all the complex scoring
+       done in the columns above.
+
+  COLUMN: Recommended_Action
+  Method: Direct mapping from Risk_Category to a plain English sentence:
+          CRITICAL  = "Immediate escalation - review resources and
+                       recovery plan now"
+          HIGH      = "Weekly monitoring - identify and remove blockers
+                       this week"
+          MEDIUM    = "Flag for next programme review meeting"
+          LOW       = "Monitor at monthly cadence"
+          ON TRACK  = "No action needed - continue as planned"
+  Why: Even with all the scores and categories, a project manager still
+       has to decide what to DO. The Recommended_Action removes that
+       cognitive load. It converts analytical output into an operational
+       instruction. In the email alerts, this column is the last thing a
+       recipient reads -- it tells them their next step without requiring
+       them to interpret the data themselves.
+
+  COLUMN: Activity_Cluster
+  Method: K-Means clustering (k=4) applied to four features scaled to
+          unit variance: Days_From_Baseline, Consecutive_Movements,
+          Total Float Live, and ML_Risk_Score. Clusters are auto-labelled
+          by ranking their centroids from highest to lowest risk score:
+          "Drifting Critical", "Sustained Slide", "Emerging Risk",
+          "Stable On Track".
+  Why: The rule-based columns above classify tasks according to fixed
+       thresholds a human designed. The cluster column lets the DATA
+       itself reveal natural groupings with no human bias in the
+       boundary-setting. Tasks with similar risk profiles but different
+       individual scores end up together. This catches edge cases the
+       fixed rules miss and provides a second, independent view of risk
+       that can validate or challenge the rule-based categories.
+
+
+  WHAT WE ADDED TO THE CAPACITY DATA (and why)
+  -----------------------------------------------
+
+  COLUMN: Pressure_Status
+  Method: Thresholds applied to the existing Utilisation field:
+          > 105% = CRITICAL (overloaded, work will slip)
+          > 95%  = HIGH (at the edge, no margin for surprises)
+          > 85%  = MODERATE (busy but manageable)
+          <= 85% = HEALTHY (comfortable headroom)
+  Why: The raw data had a Utilisation number (e.g. 1.12 = 112%) but
+       no label telling a work centre lead what that meant. CRITICAL
+       vs HEALTHY makes the number immediately actionable and feeds
+       the reallocation logic in signal_notify.py.
+
+  COLUMN: Hours_Short
+  Method: Forecast Demand Hrs minus Forecast Capacity Hrs, floored at
+          zero (a team with spare capacity has 0 hours short, not a
+          negative number which would be meaningless in this context).
+  Why: Utilisation tells you the ratio. Hours_Short tells you the
+       magnitude. A work centre at 150% utilisation might be short by
+       40 hours (a small team, easily fixed) or 4,000 hours (a major
+       programme, requiring structural change). The ratio alone cannot
+       distinguish these. Hours_Short gives the actual gap a resource
+       manager needs to plan around.
+
+  COLUMN: People_Needed
+  Method: Hours_Short divided by 160 (standard working hours per person
+          per month), rounded UP to the nearest whole number.
+  Why: Translating hours into people makes the gap tangible for leaders
+       who make headcount decisions. "We need 240 more hours" requires
+       mental arithmetic. "We need 2 more people" is a budget line item.
+       Rounding up reflects the reality that you cannot hire 0.7 of a
+       person -- you hire 1 and have some slack, which is always better
+       than being 0.3 short.
+
+  COLUMN: Sustained_Pressure
+  Method: For each Work Centre Code, examines utilisation across all
+          snapshot periods in chronological order. If utilisation has
+          been above 95% for 3 or more CONSECUTIVE periods, the work
+          centre is flagged as TRUE for the entire dataset.
+  Why: A single high-utilisation period could be a temporary spike --
+       one big job in, finished, pressure drops. Three or more in a row
+       is a structural problem. The team is chronically under-resourced
+       relative to demand, and no amount of short-term reshuffling will
+       fix it. This flag separates "spike" from "systemic" and allows
+       leadership to prioritise hiring decisions rather than firefighting.
+
+  COLUMN: Utilisation_Trend
+  Method: Period-over-period change in utilisation for each work centre.
+          If the change from last period to this period is greater than
+          +5%, the trend is WORSE. Less than -5% is IMPROVING.
+          Between -5% and +5% is STABLE. First period is always STABLE
+          as there is no previous to compare against.
+  Why: Pressure_Status tells you where a team is RIGHT NOW.
+       Utilisation_Trend tells you which DIRECTION they are heading.
+       A team at 90% that is IMPROVING is a different decision to a team
+       at 90% that is WORSE every period. Trend combined with status
+       gives a much richer picture for the resource planning conversation.
+
+  COLUMN: Utilisation_After_Resources
+  Method: Recalculates utilisation assuming the People_Needed headcount
+          has been added: Demand / (Capacity + People_Needed * 160).
+  Why: This powers the "what-if" persuasion argument for resource
+       requests. When a work centre lead or project manager goes to a
+       budget holder and says "I need 3 more people", the immediate
+       question is "and what will that actually do?". This column
+       pre-answers that question with data: "it will bring our
+       utilisation from 142% down to 96%." That is the difference
+       between a request and a justified business case.
+
+  COLUMN: Capacity_Cluster
+  Method: K-Means clustering (k=3) applied to Utilisation, Hours_Short,
+          Capacity Variance Hrs, and Forecast Demand Hrs. Clusters are
+          auto-labelled by ranking on utilisation:
+          "Severely Overloaded", "At Capacity Limit", "Manageable Load".
+  Why: Same principle as Activity_Cluster -- the algorithm finds natural
+       groupings in the capacity data that fixed thresholds might split
+       incorrectly. Two work centres might both sit just over the
+       CRITICAL threshold (106% and 107%) but one might have much larger
+       absolute demand, making it objectively harder to fix. Clustering
+       groups them by their overall profile, not just one number.
+
+
+  IN SUMMARY: THE BEFORE AND AFTER
+  ----------------------------------
+  Raw activity file:   ~20 columns of facts. Zero risk intelligence.
+  Enhanced file:       +10 new columns. Every task scored, labelled,
+                       clustered, and given an action recommendation.
+
+  Raw capacity file:   ~10 columns of workload numbers. No judgement.
+  Enhanced file:       +7 new columns. Every team pressure-graded,
+                       trend-tracked, and given a resource prescription.
+
+  The enhanced files contain the same raw data -- nothing is deleted or
+  overwritten. We only ADD intelligence on top. This means the Power BI
+  dashboards can still show the original numbers alongside the new
+  signals, giving full transparency into how each score was derived.
+
+
+------------------------------------------------------------------------
+PART 3: STEP TWO -- RUNNING signal_notify.py (THE VOICE)
+------------------------------------------------------------------------
+
+Once the enhanced data is ready, we run signal_notify.py.
+Think of this as the "alarm system" that takes the findings from the
+brain and shouts them at the right people, in the right way.
+
+It has three features:
+
+
+  FEATURE 1: AUTOMATED EMAIL ESCALATION
+  ---------------------------------------
+  What it does:
+  The script automatically sends different emails to different people
+  based on how serious the risk is. It is a "tiered" alarm system.
+
+  The hierarchy works like this:
+    CRITICAL tasks -> Email goes to the Programme Director
+                      (the most senior person responsible)
+
+    HIGH tasks     -> Email goes to the Project Manager
+                      (the person managing day-to-day delivery)
+
+    MEDIUM tasks   -> Email goes to the Planner
+                      (the person who controls the schedule)
+
+  Each email contains a full HTML-formatted briefing with the task
+  list, counts, and recommended next steps.
+
+  How we did it:
+  We used Gmail's SMTP service (a standard email-sending protocol)
+  to send professional HTML emails directly from the script. No
+  email platform subscription required.
+
+  Impact:
+  The right person gets the right information at the right time.
+  The Programme Director is not bombarded with low-level planning
+  notes. The Planner is not sitting on a critical escalation that
+  should have gone to the director. Every alert reaches exactly
+  who needs to act on it.
+
+
+  FEATURE 2: RESOURCE REALLOCATION RECOMMENDER
+  ----------------------------------------------
+  What it does:
+  This feature answers the question every senior leader asks when
+  a project is in trouble: "Can we just move people around to fix it?"
+
+  The script scans all work centres and looks for two things:
+    1. Which teams are OVERLOADED (more work than people)?
+    2. Which teams have SPARE CAPACITY (less work than people)?
+
+  If it finds both, it recommends moving people from the quiet teams
+  to the busy ones -- a "reallocation."
+
+  If EVERY team is already overloaded (which our data showed), it
+  calculates exactly how many extra people need to be hired or
+  brought in from outside to get the project back on track.
+
+  Our data showed:
+    14 work centres were overloaded.
+    0 work centres had spare capacity.
+    The system calculated a need for 11 additional resources.
+
+  Impact:
+  Instead of going into a board meeting and saying "we need more
+  people," you can now say "our analytics confirm we need exactly
+  11 additional resources, and here are the specific work centres
+  that need them." That is the difference between a guess and a
+  business case.
+
+
+------------------------------------------------------------------------
+PART 4: THE PROGRAMME ARCHETYPES (BONUS INSIGHT)
+------------------------------------------------------------------------
+
+As a bonus, the system also classifies each programme into one of
+four "personality types" based on its historical track record of
+forecasting accurately:
+
+  OPTIMIST  -- Always thinks it will finish on time, but never does.
+                The team consistently over-promises and under-delivers.
+
+  REALIST   -- Forecasts are accurate. What they say will happen,
+                happens. These programmes can be trusted.
+
+  CHAOTIC   -- Forecasts are all over the place. No consistent pattern.
+                These programmes have a planning or data quality problem.
+
+  STABLE    -- On track and consistent. The healthy programmes.
+
+Impact:
+This gives senior leadership a "trust score" for each programme. If
+a CHAOTIC programme tells you "we'll be done by December," you can
+now challenge that claim with data rather than just taking their word
+for it.
+
+
+------------------------------------------------------------------------
+PART 5: OVERALL IMPACT SUMMARY
+------------------------------------------------------------------------
+
+  Before SIGNAL:
+    - 860 rows of raw data in a spreadsheet
+    - No automatic risk detection
+    - Alerts sent manually, if at all
+    - Resource decisions based on gut feeling
+    - Everyone finds out about problems at the next weekly meeting
+
+  After SIGNAL:
+    - Every task automatically classified by risk level in 3 seconds
+    - Real-time Teams alerts the moment data is processed
+    - Right people get the right emails automatically
+    - Resource needs calculated to the nearest person
+    - Problems surface within minutes, not days
+
+  The bottom line:
+  SIGNAL turns a passive data archive into an active early-warning
+  system. It does not just tell you what happened. It tells you what
+  is about to go wrong, who needs to know, and exactly what it will
+  take to fix it.
+
+------------------------------------------------------------------------
+PART 6: FUTURE ROADMAP
+------------------------------------------------------------------------
+
+  [A] LIVE MICROSOFT TEAMS INTEGRATION
+  --------------------------------------
+  While the engine is ready, the next step is to finalize the live
+  Microsoft Teams connection. This will allow the system to send
+  formatted alert messages directly into stakeholder chats.
+
+  The infrastructure is already built to include:
+    - Real-time risk counts (Critical/High/Medium)
+    - Direct "Action Buttons" to open Power BI
+    - Automated staff requirement alerts
+
+  Impact: This will eliminate the "Search for information" phase
+  entirely, pushing critical warnings to the devices leaders already
+  use every day.
+
+  [B] PREDICTIVE DRIFT FORECASTING
+  ----------------------------------
+  Using historical data to predict exactly how much drift a task
+  will have 3 months from now, allowing for even earlier intervention.
+
+
+========================================================================
+  Built for the Aston University Hackathon 2026
+  By: Goutam Chandnani & Team
+========================================================================

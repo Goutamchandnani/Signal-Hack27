@@ -58,7 +58,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 # --- Teams ---
 TEAMS_WEBHOOK_URL = os.environ.get(
     "TEAMS_WEBHOOK_URL",
-    "YOUR_TEAMS_WEBHOOK_URL_HERE"          # <-- paste your webhook URL
+    "https://default5cc65e5af77a463ab23690cb76cf4a.38.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/8337edb037de49999cffd7d42b267aa9/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=DdkQywkm1-NPpgzvVmMGh49e_9dvpYjQLZli22Dm0X8"
 )
 
 # Optional: a direct URL to your Power BI dashboard
@@ -67,20 +67,21 @@ POWERBI_URL = os.environ.get(
     "https://app.powerbi.com/YOUR_REPORT_URL"
 )
 
-# --- SMTP email (leave SMTP_HOST blank to skip email, print only) ---
-SMTP_HOST     = os.environ.get("SMTP_HOST", "")         # e.g. smtp.office365.com
-SMTP_PORT     = int(os.environ.get("SMTP_PORT", "587"))
-SMTP_USER     = os.environ.get("SMTP_USER", "")
-SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+# --- SMTP email (Gmail Configuration) ---
+SMTP_HOST     = "smtp.gmail.com"
+SMTP_PORT     = 587
+SMTP_USER     = "tvkeliyehai1@gmail.com"
+SMTP_PASSWORD = "otco jdds sibx ifzl"
 EMAIL_FROM    = os.environ.get("EMAIL_FROM", SMTP_USER)
 
 # --- Escalation contact map ---
 # Map severity -> (role label, email address)
 # Replace with real addresses before the demo
 ESCALATION_CONTACTS = {
-    "CRITICAL": ("Programme Director",   os.environ.get("EMAIL_PROGRAMME_DIRECTOR", "director@example.com")),
-    "HIGH":     ("Project Manager",      os.environ.get("EMAIL_PROJECT_MANAGER",    "pm@example.com")),
-    "MEDIUM":   ("Planner",              os.environ.get("EMAIL_PLANNER",            "planner@example.com")),
+    "CRITICAL": ("Programme Director",   os.environ.get("EMAIL_PROGRAMME_DIRECTOR", "gautamchandnani4u@gmail.com")),
+    "HIGH":     ("Project Manager",      os.environ.get("EMAIL_PROJECT_MANAGER",    "250365980@aston.ac.uk")),
+    "MEDIUM":   ("Planner",              os.environ.get("EMAIL_PLANNER",            "250331848@aston.ac.uk")),
+    "WC_LEAD": ("Work Centre Lead",     os.environ.get("EMAIL_WC_LEAD",            "techishboy26@gmail.com")),
 }
 
 # --- Input files (must exist after running signal_enhance.py) ---
@@ -137,77 +138,22 @@ def latest_snapshot(df: pd.DataFrame, col: str = "Snapshot AP") -> pd.DataFrame:
 
 def build_teams_card(summary: dict) -> dict:
     """
-    Build a Teams Adaptive Card payload.
-    summary keys: critical, high, medium, total, red_lights,
-                  overloaded_wcs, people_needed, snapshot
+    Build a professional Markdown-formatted text payload for Teams.
+    This ensures compatibility while looking great for a demo.
     """
-    ts = datetime.now().strftime("%d %b %Y %H:%M")
-
-    # Colour bar: red if any CRITICAL, amber if HIGH, green otherwise
-    if summary["critical"] > 0:
-        bar_colour = "attention"   # red in Teams
-        headline_emoji = "🔴"
-    elif summary["high"] > 0:
-        bar_colour = "warning"     # amber
-        headline_emoji = "🟠"
-    else:
-        bar_colour = "good"        # green
-        headline_emoji = "🟢"
-
-    card = {
-        "type": "message",
-        "attachments": [
-            {
-                "contentType": "application/vnd.microsoft.card.adaptive",
-                "content": {
-                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-                    "type": "AdaptiveCard",
-                    "version": "1.4",
-                    "body": [
-                        {
-                            "type": "Container",
-                            "style": bar_colour,
-                            "items": [
-                                {
-                                    "type": "TextBlock",
-                                    "text": f"{headline_emoji} SIGNAL Alert  |  {summary['snapshot']}",
-                                    "weight": "Bolder",
-                                    "size": "Large",
-                                    "color": "Light"
-                                }
-                            ]
-                        },
-                        {
-                            "type": "FactSet",
-                            "facts": [
-                                {"title": "🔴 CRITICAL tasks",    "value": str(summary["critical"])},
-                                {"title": "🟠 HIGH tasks",        "value": str(summary["high"])},
-                                {"title": "🟡 MEDIUM tasks",      "value": str(summary["medium"])},
-                                {"title": "Total in scope",        "value": str(summary["total"])},
-                                {"title": "Red traffic lights",    "value": str(summary["red_lights"])},
-                                {"title": "Overloaded work centres","value": str(summary["overloaded_wcs"])},
-                                {"title": "Extra people needed",   "value": str(summary["people_needed"])},
-                            ]
-                        },
-                        {
-                            "type": "TextBlock",
-                            "text": f"Generated: {ts}",
-                            "isSubtle": True,
-                            "size": "Small"
-                        }
-                    ],
-                    "actions": [
-                        {
-                            "type": "Action.OpenUrl",
-                            "title": "Open Power BI Dashboard",
-                            "url": POWERBI_URL
-                        }
-                    ]
-                }
-            }
-        ]
-    }
-    return card
+    text = (
+        f"### 🚨 **SIGNAL Delivery Alert** 🚨\n\n"
+        f"**Snapshot Period**: `{summary['snapshot']}`\n"
+        f"--- \n"
+        f"🔴 **CRITICAL Tasks**: `{summary['critical']}`\n"
+        f"🟠 **HIGH Risk Tasks**: `{summary['high']}`\n"
+        f"🟡 **MEDIUM Risk Tasks**: `{summary['medium']}`\n"
+        f"--- \n"
+        f"🚥 **Red Traffic Lights**: `{summary['red_lights']}`\n"
+        f"👷 **Extra Resource Needed**: `{summary['people_needed']} people`\n\n"
+        f"🔗 **[Open Power BI Dashboard]({POWERBI_URL})**"
+    )
+    return {"text": text}
 
 
 def post_teams_webhook(card: dict, dry_run: bool = False) -> bool:
@@ -275,20 +221,344 @@ def run_teams_notification(activity_latest: pd.DataFrame,
 
 def build_escalation_email(severity: str, role: str, tasks: pd.DataFrame,
                             snapshot: str) -> tuple[str, str]:
-    """Return (subject, html_body) for an escalation email."""
-    # ASCII-safe subject line for console/email headers (no emoji = no encoding crash)
-    level_tag = {"CRITICAL": "[CRITICAL]", "HIGH": "[HIGH]", "MEDIUM": "[MEDIUM]"}.get(severity, "")
-    emoji = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡"}.get(severity, "")  # used in HTML body only
-    subject = f"SIGNAL Escalation {level_tag} - {len(tasks)} task(s) require attention | {snapshot}"
+    """
+    Return (subject, html_body) for an escalation email.
+    Each role gets a tailored format suited to their decision-making needs:
+      - Programme Director : KPI dashboard (big numbers, fast scan)
+      - Project Manager    : Department breakdown table
+      - Planner            : Full granular task table
+      - Work Centre Lead   : Action list for their tasks only
+    """
+    level_tag = {"CRITICAL": "[CRITICAL]", "HIGH": "[HIGH]", "MEDIUM": "[MEDIUM]", "WC_LEAD": "[ACTION REQUIRED]"}.get(severity, "")
+    emoji     = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡", "WC_LEAD": "⚙️"}.get(severity, "")
+    colour    = {"CRITICAL": "#c00", "HIGH": "#e65c00", "MEDIUM": "#997700", "WC_LEAD": "#1a5fa8"}.get(severity, "#333")
+    subject   = f"SIGNAL {level_tag} - {len(tasks)} task(s) require your team's action | {snapshot}"
+
+    wc_col = next((c for c in ["Work_Centre", "Work Centre", "WorkCentre",
+                                "Resource", "P6 Level 2 Org"] if c in tasks.columns), None)
+
+    ts = datetime.now().strftime("%d %b %Y %H:%M")
+
+    # ============================================================
+    # TEMPLATE A: Programme Director -- KPI Dashboard style
+    # ============================================================
+    if role == "Programme Director":
+        crit  = int((tasks["Risk_Category"] == "CRITICAL").sum())
+        high  = int((tasks["Risk_Category"] == "HIGH").sum())
+        med   = int((tasks["Risk_Category"] == "MEDIUM").sum())
+        total = len(tasks)
+
+        dept_rows = ""
+        if wc_col:
+            for wc, grp in tasks.groupby(wc_col):
+                dept_rows += (
+                    f"<tr>"
+                    f"<td style='padding:6px 12px;border:1px solid #ddd'><b>{wc}</b></td>"
+                    f"<td style='padding:6px 12px;border:1px solid #ddd;text-align:center;color:#c00'><b>{len(grp)}</b></td>"
+                    f"<td style='padding:6px 12px;border:1px solid #ddd'>Contact department lead immediately</td>"
+                    f"</tr>"
+                )
+
+        body = f"""
+        <html><body style='font-family:Arial,sans-serif;color:#222;max-width:700px;margin:auto'>
+        <div style='background:#c00;color:white;padding:16px 24px;border-radius:6px 6px 0 0'>
+          <h2 style='margin:0'>🔴 SIGNAL Executive Alert &nbsp;|&nbsp; {snapshot}</h2>
+          <p style='margin:4px 0 0;font-size:13px'>Generated: {ts}</p>
+        </div>
+        <div style='display:flex;gap:12px;padding:16px;background:#fafafa;border:1px solid #eee'>
+          <div style='flex:1;background:#fff;border:2px solid #c00;border-radius:6px;padding:12px;text-align:center'>
+            <div style='font-size:36px;font-weight:bold;color:#c00'>{crit}</div>
+            <div style='font-size:13px;color:#666'>CRITICAL Tasks</div>
+          </div>
+          <div style='flex:1;background:#fff;border:2px solid #e65c00;border-radius:6px;padding:12px;text-align:center'>
+            <div style='font-size:36px;font-weight:bold;color:#e65c00'>{high}</div>
+            <div style='font-size:13px;color:#666'>HIGH Risk Tasks</div>
+          </div>
+          <div style='flex:1;background:#fff;border:2px solid #997700;border-radius:6px;padding:12px;text-align:center'>
+            <div style='font-size:36px;font-weight:bold;color:#997700'>{med}</div>
+            <div style='font-size:13px;color:#666'>MEDIUM Tasks</div>
+          </div>
+          <div style='flex:1;background:#fff;border:2px solid #555;border-radius:6px;padding:12px;text-align:center'>
+            <div style='font-size:36px;font-weight:bold;color:#555'>{total}</div>
+            <div style='font-size:13px;color:#666'>Total In Scope</div>
+          </div>
+        </div>
+        <div style='padding:16px;border:1px solid #eee;border-top:none'>
+          <p>Dear Programme Director,</p>
+          <p>SIGNAL has detected a significant number of at-risk tasks in the current snapshot period.
+          <b>Immediate senior intervention is required.</b> The breakdown below shows which departments
+          are in crisis. Please contact the relevant department leads and authorise any resource or
+          schedule changes needed to protect the programme delivery date.</p>
+          <h3 style='color:#c00;margin-top:16px'>📋 Departments That Need to Act Now</h3>
+          <table style='border-collapse:collapse;width:100%'>
+            <thead style='background:#f0f0f0'>
+              <tr>
+                <th style='padding:6px 12px;border:1px solid #ddd;text-align:left'>Department / Work Centre</th>
+                <th style='padding:6px 12px;border:1px solid #ddd;text-align:center'>Tasks at Risk</th>
+                <th style='padding:6px 12px;border:1px solid #ddd;text-align:left'>Action</th>
+              </tr>
+            </thead>
+            <tbody>{dept_rows}</tbody>
+          </table>
+          <p style='margin-top:20px'>
+            <a href='{POWERBI_URL}' style='background:#c00;color:#fff;padding:12px 28px;
+               text-decoration:none;border-radius:4px;font-weight:bold;font-size:15px;
+               letter-spacing:1px;text-transform:uppercase;display:inline-block;
+               border:2px solid #8b0000;box-shadow:0 0 10px rgba(200,0,0,0.6)'>
+               🚨 VIEW CRISIS DASHBOARD NOW</a>
+          </p>
+        </div>
+        <p style='color:#aaa;font-size:11px;padding:8px 16px'>Sent automatically by SIGNAL | {ts}</p>
+        </body></html>
+        """
+        return subject, body
+
+    # ============================================================
+    # TEMPLATE B: Project Manager -- Department breakdown + task table
+    # ============================================================
+    elif role == "Project Manager":
+        dept_rows = ""
+        if wc_col:
+            for wc, grp in tasks.groupby(wc_col):
+                dept_rows += (
+                    f"<tr>"
+                    f"<td style='padding:6px 12px;border:1px solid #ddd'><b>{wc}</b></td>"
+                    f"<td style='padding:6px 12px;border:1px solid #ddd;text-align:center;color:#e65c00'><b>{len(grp)}</b></td>"
+                    f"<td style='padding:6px 12px;border:1px solid #ddd'>Schedule recovery meeting with department lead</td>"
+                    f"</tr>"
+                )
+
+        task_rows = ""
+        for _, row in tasks.head(15).iterrows():
+            wc_cell = f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get(wc_col,'')}</td>" if wc_col else ""
+            task_rows += (
+                f"<tr>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Activity ID','')}</td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Activity Name', row.get('Activity Description',''))}</td>"
+                f"{wc_cell}"
+                f"<td style='padding:4px 8px;border:1px solid #ddd;color:#e65c00'><b>{row.get('Risk_Category','')}</b></td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Recommended_Action','')}</td>"
+                f"</tr>"
+            )
+        wc_header = "<th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Work Centre</th>" if wc_col else ""
+        more = f"<p><i>...and {len(tasks)-15} more. See dashboard for full list.</i></p>" if len(tasks) > 15 else ""
+
+        body = f"""
+        <html><body style='font-family:Arial,sans-serif;color:#222;max-width:750px;margin:auto'>
+        <div style='background:#e65c00;color:white;padding:16px 24px;border-radius:6px 6px 0 0'>
+          <h2 style='margin:0'>🟠 SIGNAL Project Manager Alert &nbsp;|&nbsp; {snapshot}</h2>
+          <p style='margin:4px 0 0;font-size:13px'>{len(tasks)} HIGH risk tasks require your attention | {ts}</p>
+        </div>
+        <div style='padding:16px;border:1px solid #eee'>
+          <p>Dear Project Manager,</p>
+          <p>The SIGNAL analytics engine has flagged <b>{len(tasks)} HIGH risk tasks</b> across multiple
+          work centres in snapshot <b>{snapshot}</b>. These tasks are showing signs of schedule slip
+          and need recovery plans in place before the next reporting period.
+          Please arrange recovery meetings with the relevant department leads listed below.</p>
+          <h3 style='color:#e65c00;margin-top:16px'>📋 Departments Requiring Recovery Action</h3>
+          <table style='border-collapse:collapse;width:100%;margin-bottom:20px'>
+            <thead style='background:#f0f0f0'>
+              <tr>
+                <th style='padding:6px 12px;border:1px solid #ddd;text-align:left'>Department / Work Centre</th>
+                <th style='padding:6px 12px;border:1px solid #ddd;text-align:center'>Tasks at Risk</th>
+                <th style='padding:6px 12px;border:1px solid #ddd;text-align:left'>Recommended Action</th>
+              </tr>
+            </thead>
+            <tbody>{dept_rows}</tbody>
+          </table>
+          <h3 style='color:#e65c00'>Full Task List</h3>
+          <table style='border-collapse:collapse;width:100%'>
+            <thead style='background:#f0f0f0'>
+              <tr>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Activity ID</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Task Name</th>
+                {wc_header}
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Risk</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Action</th>
+              </tr>
+            </thead>
+            <tbody>{task_rows}</tbody>
+          </table>
+          {more}
+          <p style='margin-top:20px'>
+            <a href='{POWERBI_URL}' style='background:#e65c00;color:#fff;padding:12px 28px;
+               text-decoration:none;border-radius:4px;font-weight:bold;font-size:15px;
+               letter-spacing:1px;text-transform:uppercase;display:inline-block;
+               border:2px solid #a33d00;box-shadow:0 0 10px rgba(230,92,0,0.6)'>
+               ⚠️ REVIEW AT-RISK TASKS IMMEDIATELY</a>
+          </p>
+        </div>
+        <p style='color:#aaa;font-size:11px;padding:8px 16px'>Sent automatically by SIGNAL | {ts}</p>
+        </body></html>
+        """
+        return subject, body
+
+    # ============================================================
+    # TEMPLATE C: Planner -- Full granular data table
+    # ============================================================
+    elif role == "Planner":
+        task_rows = ""
+        for _, row in tasks.iterrows():
+            wc_cell = f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get(wc_col,'')}</td>" if wc_col else ""
+            task_rows += (
+                f"<tr>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Activity ID','')}</td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Activity Name', row.get('Activity Description',''))}</td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('P6 Level 2 Org','')}</td>"
+                f"{wc_cell}"
+                f"<td style='padding:4px 8px;border:1px solid #ddd;color:#997700'><b>{row.get('Risk_Category','')}</b></td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{round(row.get('ML_Risk_Score', 0), 1)}</td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{round(row.get('Slip_Probability', 0), 1)}%</td>"
+                f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Recommended_Action','')}</td>"
+                f"</tr>"
+            )
+        wc_header = "<th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Work Centre</th>" if wc_col else ""
+
+        body = f"""
+        <html><body style='font-family:Arial,sans-serif;color:#222;max-width:900px;margin:auto'>
+        <div style='background:#997700;color:white;padding:16px 24px;border-radius:6px 6px 0 0'>
+          <h2 style='margin:0'>🟡 SIGNAL Planner Data Pack &nbsp;|&nbsp; {snapshot}</h2>
+          <p style='margin:4px 0 0;font-size:13px'>Complete task data for schedule recovery | {ts}</p>
+        </div>
+        <div style='padding:16px;border:1px solid #eee'>
+          <p>Dear Planner,</p>
+          <p>The SIGNAL system has identified <b>{len(tasks)} MEDIUM risk tasks</b> in snapshot
+          <b>{snapshot}</b> that require schedule adjustments. These tasks have drifted from their
+          baseline but are still recoverable with early intervention. Please review the slip
+          probability and risk scores below and update the schedule accordingly.</p>
+          <table style='border-collapse:collapse;width:100%;font-size:13px'>
+            <thead style='background:#f0f0f0'>
+              <tr>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Activity ID</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Task Name</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Programme</th>
+                {wc_header}
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Risk</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Score</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Slip %</th>
+                <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Action</th>
+              </tr>
+            </thead>
+            <tbody>{task_rows}</tbody>
+          </table>
+          <p style='margin-top:20px'>
+            <a href='{POWERBI_URL}' style='background:#997700;color:#fff;padding:12px 28px;
+               text-decoration:none;border-radius:4px;font-weight:bold;font-size:15px;
+               letter-spacing:1px;text-transform:uppercase;display:inline-block;
+               border:2px solid #5c4700;box-shadow:0 0 10px rgba(153,119,0,0.6)'>
+               📊 ACCESS SCHEDULE RECOVERY DATA</a>
+          </p>
+        </div>
+        <p style='color:#aaa;font-size:11px;padding:8px 16px'>Sent automatically by SIGNAL | {ts}</p>
+        </body></html>
+        """
+        return subject, body
+
+    # ============================================================
+    # TEMPLATE D: Work Centre Lead -- Action list for their tasks
+    # ============================================================
+    else:  # Work Centre Lead
+        task_rows = ""
+        for _, row in tasks.iterrows():
+            task_rows += (
+                f"<tr>"
+                f"<td style='padding:8px 12px;border:1px solid #ddd'><b>{row.get('Activity ID','')}</b></td>"
+                f"<td style='padding:8px 12px;border:1px solid #ddd'>{row.get('Activity Name', row.get('Activity Description',''))}</td>"
+                f"<td style='padding:8px 12px;border:1px solid #ddd;text-align:center'>"
+                f"<span style='background:#1a5fa8;color:white;padding:3px 8px;border-radius:4px;font-size:12px'>"
+                f"{round(row.get('Slip_Probability',0),0):.0f}% slip risk</span></td>"
+                f"<td style='padding:8px 12px;border:1px solid #ddd;color:#1a5fa8'><b>{row.get('Recommended_Action','Review and recover')}</b></td>"
+                f"</tr>"
+            )
+
+        body = f"""
+        <html><body style='font-family:Arial,sans-serif;color:#222;max-width:700px;margin:auto'>
+        <div style='background:#1a5fa8;color:white;padding:16px 24px;border-radius:6px 6px 0 0'>
+          <h2 style='margin:0'>⚙️ SIGNAL — Action Required for Your Team &nbsp;|&nbsp; {snapshot}</h2>
+          <p style='margin:4px 0 0;font-size:13px'>{len(tasks)} task(s) in your work centre need attention | {ts}</p>
+        </div>
+        <div style='padding:16px;border:1px solid #eee'>
+          <p>Dear Work Centre Lead,</p>
+          <p>Your work centre has <b>{len(tasks)} task(s)</b> flagged as at-risk in the SIGNAL
+          delivery analytics system for snapshot <b>{snapshot}</b>. Each task below has a slip
+          risk score showing how likely it is to miss its target date. Please discuss these
+          tasks with your team today and take the recommended action before the next snapshot.</p>
+          <table style='border-collapse:collapse;width:100%'>
+            <thead style='background:#f0f0f0'>
+              <tr>
+                <th style='padding:8px 12px;border:1px solid #ddd;text-align:left'>Activity ID</th>
+                <th style='padding:8px 12px;border:1px solid #ddd;text-align:left'>Task</th>
+                <th style='padding:8px 12px;border:1px solid #ddd;text-align:center'>Slip Risk</th>
+                <th style='padding:8px 12px;border:1px solid #ddd;text-align:left'>Your Action</th>
+              </tr>
+            </thead>
+            <tbody>{task_rows}</tbody>
+          </table>
+          <p style='margin-top:20px'>
+            <a href='{POWERBI_URL}' style='background:#1a5fa8;color:#fff;padding:10px 20px;
+               text-decoration:none;border-radius:4px;font-weight:bold'>View Your Tasks in Power BI</a>
+          </p>
+        </div>
+        <p style='color:#aaa;font-size:11px;padding:8px 16px'>Sent automatically by SIGNAL | {ts}</p>
+        </body></html>
+        """
+        return subject, body
+
+    # ------------------------------------------------------------------
+    # SECTION 1: Department breakdown (which team owns how many tasks)
+    # ------------------------------------------------------------------
+    wc_col = next((c for c in ["Work_Centre", "Work Centre", "WorkCentre",
+                                "Resource", "P6 Level 2 Org"] if c in tasks.columns), None)
+
+    dept_section = ""
+    if wc_col:
+        dept_counts = (
+            tasks.groupby(wc_col)
+                 .size()
+                 .reset_index(name="Task Count")
+                 .sort_values("Task Count", ascending=False)
+        )
+        dept_rows = ""
+        for _, dr in dept_counts.iterrows():
+            dept_rows += (
+                f"<tr>"
+                f"<td style='padding:6px 12px;border:1px solid #ddd'><b>{dr[wc_col]}</b></td>"
+                f"<td style='padding:6px 12px;border:1px solid #ddd;text-align:center;"
+                f"color:{colour}'><b>{dr['Task Count']}</b></td>"
+                f"<td style='padding:6px 12px;border:1px solid #ddd'>Contact department lead immediately</td>"
+                f"</tr>"
+            )
+
+        dept_section = f"""
+        <h3 style='margin-top:24px;color:{colour}'>📋 Department Breakdown — Who Needs to Act</h3>
+        <p>The following departments own the {severity} tasks. Contact each department lead directly:</p>
+        <table style='border-collapse:collapse;width:100%;margin-bottom:16px'>
+          <thead style='background:#f0f0f0'>
+            <tr>
+              <th style='padding:6px 12px;border:1px solid #ddd;text-align:left'>Department / Work Centre</th>
+              <th style='padding:6px 12px;border:1px solid #ddd;text-align:center'>{severity} Tasks</th>
+              <th style='padding:6px 12px;border:1px solid #ddd;text-align:left'>Action Required</th>
+            </tr>
+          </thead>
+          <tbody>{dept_rows}</tbody>
+        </table>
+        """
+
+    # ------------------------------------------------------------------
+    # SECTION 2: Full task table (up to 10 rows)
+    # ------------------------------------------------------------------
+    wc_header = f"<th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Work Centre</th>" if wc_col else ""
 
     rows_html = ""
     for _, row in tasks.head(10).iterrows():
+        wc_cell = f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get(wc_col,'')}</td>" if wc_col else ""
         rows_html += (
             f"<tr>"
             f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Activity ID','')}</td>"
             f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Activity Name', row.get('Activity Description',''))}</td>"
             f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('P6 Level 2 Org','')}</td>"
-            f"<td style='padding:4px 8px;border:1px solid #ddd;color:#c00'><b>{row.get('Risk_Category','')}</b></td>"
+            f"{wc_cell}"
+            f"<td style='padding:4px 8px;border:1px solid #ddd;color:{colour}'><b>{row.get('Risk_Category','')}</b></td>"
             f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('ML_Risk_Score','')}</td>"
             f"<td style='padding:4px 8px;border:1px solid #ddd'>{row.get('Recommended_Action','')}</td>"
             f"</tr>"
@@ -296,23 +566,25 @@ def build_escalation_email(severity: str, role: str, tasks: pd.DataFrame,
 
     more = ""
     if len(tasks) > 10:
-        more = f"<p><i>...and {len(tasks)-10} more. See Power BI dashboard for full list.</i></p>"
-
-    colour = {"CRITICAL": "#c00", "HIGH": "#e65c00", "MEDIUM": "#997700"}.get(severity, "#333")
+        more = f"<p><i>...and {len(tasks)-10} more tasks. See Power BI dashboard for the full list.</i></p>"
 
     body = f"""
     <html><body style='font-family:Arial,sans-serif;color:#222'>
     <h2 style='color:{colour}'>{emoji} SIGNAL Escalation: {severity}</h2>
     <p>Dear {role},</p>
     <p>The SIGNAL delivery analytics pipeline has detected <b>{len(tasks)} {severity}</b>
-    task(s) in snapshot period <b>{snapshot}</b> that require your attention.</p>
+    task(s) in snapshot period <b>{snapshot}</b> that require your immediate attention.</p>
 
+    {dept_section}
+
+    <h3 style='margin-top:24px'>Full Task List</h3>
     <table style='border-collapse:collapse;width:100%'>
       <thead style='background:#f0f0f0'>
         <tr>
           <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Activity ID</th>
           <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Name</th>
           <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Programme</th>
+          {wc_header}
           <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Risk</th>
           <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Score</th>
           <th style='padding:4px 8px;border:1px solid #ddd;text-align:left'>Recommended Action</th>
@@ -375,7 +647,13 @@ def run_escalation_chains(activity_latest: pd.DataFrame,
     escalations_sent = []
 
     for severity, (role, email) in ESCALATION_CONTACTS.items():
-        tasks = activity_latest[activity_latest["Risk_Category"] == severity].copy()
+        # Work Centre Lead gets all CRITICAL + HIGH tasks (their team needs to act)
+        if severity == "WC_LEAD":
+            tasks = activity_latest[
+                activity_latest["Risk_Category"].isin(["CRITICAL", "HIGH"])
+            ].copy()
+        else:
+            tasks = activity_latest[activity_latest["Risk_Category"] == severity].copy()
 
         if tasks.empty:
             step(f"{severity}: 0 tasks -- no escalation needed")
